@@ -24,6 +24,7 @@ from worker.previews import (
     generate_previews, resolve_preview_base, resolve_preview_type, set_zoom_semaphore,
 )
 from worker.utils import folder_date
+from worker.vlm import review_folder
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +620,18 @@ def _process_folder_images(settings, image_main_files, folder_id, folder_info, r
     return _run_pool_imap_failfast(pool, tasks, logger, settings)
 
 
+def _run_vlm_review(settings, folder_id, folder_info, transcription, logger):
+    """
+    Advisory visual review of the 800 px previews on a remote Ollama server
+    (settings.vlm_review). Runs in the parent after the worker pool has
+    finished, so every preview exists and Ollama sees at most
+    settings.vlm_workers requests from this worker. Never fails the folder.
+    """
+    if not review_folder(settings, folder_id, folder_info, transcription, logger,
+                         progress=lambda message: _log_progress(logger, message)):
+        logger.error(f"vlm: review incomplete for folder {folder_id}; continuing")
+
+
 # ---------------------------------------------------------------------------
 # run_checks_folder_p
 # ---------------------------------------------------------------------------
@@ -746,6 +759,10 @@ def run_checks_folder_p(settings, project_info, folder_path, logfile_folder, log
         r = send_request(f"{settings.api_url}/update/{settings.project_alias}", payload, logger)
         if r is None:
             return False
+
+    if getattr(settings, 'vlm_review', False):
+        with _phase_timer(logger, settings, 'vlm'):
+            _run_vlm_review(settings, folder_id, folder_info, transcription, logger)
 
     update_folder_stats(settings.api_url, settings.api_key, settings.project_alias, folder_id, logger)
 

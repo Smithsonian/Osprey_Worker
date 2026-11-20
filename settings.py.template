@@ -85,6 +85,26 @@ fullsize_jpg: bool = True
 profile_timing: bool = False
 
 
+# Visual review with a vision-language model on an Ollama server. With
+#  vlm_review True, every folder run reviews the 800 px previews after the
+#  other checks finish and before the folder stats are calculated. To review
+#  a single folder without running the other checks, use vlm_review.py (it
+#  ignores vlm_review). Results go to the dashboard as "vlm_review" updates,
+#  separate from the file checks, and never fail a folder; if Ollama can't be
+#  reached the step is skipped.
+#  Ollama has no authentication: firewall port 11434 to the worker hosts, or
+#  put it behind a proxy and pass its token in ollama_headers.
+vlm_review: bool = False
+ollama_url: str = ""                     # e.g. "http://gpu-server.example.org:11434"
+ollama_headers: dict[str, str] = {}      # e.g. {"Authorization": "Bearer ..."}
+vlm_model: str = "qwen3-vl:8b"
+vlm_workers: int = 2                     # concurrent requests from this worker
+vlm_timeout: int = 120                   # seconds per image
+vlm_keep_alive: str = "30m"              # how long Ollama keeps the model loaded
+vlm_think: bool | None = False           # None omits the "think" option
+vlm_prompt_file: str | None = None       # project-specific prompt; None = built-in
+
+
 # Generate UUIDv4 for file and folder IDs instead of auto-increment integers
 # Set to True when the dashboard API supports UUIDv4 IDs
 uuid_ids: bool = False

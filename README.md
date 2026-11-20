@@ -23,6 +23,7 @@ Related repos:
 |------|---------|
 | `osprey_worker.py` | Entry point |
 | `regenerate_previews.py` | Regenerate previews for one already-registered folder (see [below](#regenerating-previews-for-one-folder)) |
+| `vlm_review.py` | Run only the VLM visual review for one already-registered folder (see [below](#visual-review-with-a-vlm)) |
 | `worker/` | Validation pipeline, API client, previews, validators |
 | `logutil.py` | Main and worker-process logging |
 | `openzoom/` | Deep Zoom tile generation for zoomable previews |
@@ -70,6 +71,7 @@ Rename `settings.py.template` to `settings.py` and set at minimum:
  * `preview_staging` — write previews via temp dir then move (default False, in-place)
  * `fullsize_jpg` — generate full-resolution JPEG per file (default True)
  * `profile_timing` — log per-phase elapsed times for diagnostics (default False)
+ * `vlm_review`, `ollama_url`, `vlm_model` and the other `vlm_*` settings — visual review on an Ollama server (default off; see [below](#visual-review-with-a-vlm))
  * `sequence`, `sequence_split` — required when the project enables sequence checks
 
 See `settings.py.template` for all options.
@@ -144,6 +146,57 @@ the `filemd5` API updates so files aren't hashed twice.
 
 `hashlib.md5(usedforsecurity=False)` is used so hashing works on FIPS-enabled RHEL,
 where plain `hashlib.md5()` raises `ValueError`.
+
+## Visual review with a VLM
+
+An advisory visual review of each file's preview by a vision-language model
+(e.g. `qwen3-vl`) served by [Ollama](https://ollama.com/) on a separate
+machine. Implemented in `worker/vlm.py`. It's off by default and can run two
+ways:
+
+ * **During folder runs:** set `vlm_review = True`. It runs once per folder in
+   the main process, after the worker pool has finished the other checks and
+   before the folder stats are calculated.
+ * **For one folder only:** run `vlm_review.py` (below). No other checks run
+   and folder status and stats are left alone.
+
+Either way:
+
+ * Sends each file's 800 px preview (`{preview base}/800/{file_id}.jpg`) to
+   `/api/chat` with a JSON schema, `temperature: 0`, and up to `vlm_workers`
+   requests at a time from this worker. If several workers share one server,
+   set `OLLAMA_NUM_PARALLEL` on it for their combined `vlm_workers`.
+ * Sends each result to the dashboard's update endpoint with property
+   `vlm_review`, not `filechecks`, so it never affects folder stats, error
+   badges or QC. Fields: `file_id`, `folder_id`, `value` (`ok` or `review`),
+   `issues` (JSON list of `{type, severity, description}`) and `model`. The
+   Osprey dashboard stores them in `files_vlm_review` /
+   `transcription_files_vlm_review` (its `db/vlm_review.sql`).
+ * Never fails the folder. If Ollama is unreachable or the model isn't pulled,
+   the step is skipped with a warning. A failing image is retried once and then
+   left without a result; after 5 failures in a row the step stops for that
+   folder. If the dashboard rejects results (e.g. it doesn't support
+   `vlm_review` yet), the review stops and the error is logged.
+ * The default prompt lists the issue types in `ISSUE_TYPES`. Set
+   `vlm_prompt_file` to describe what a correct capture looks like for the
+   project.
+
+On the Ollama server, set `OLLAMA_HOST=0.0.0.0:11434` so workers can reach it,
+and restrict access: Ollama has no authentication, so firewall the port to the
+worker hosts or put it behind a proxy with a token (`ollama_headers`).
+
+### Reviewing one folder
+
+```bash
+python vlm_review.py [--settings PATH] <folder>
+```
+
+ * `<folder>` — the dashboard folder name, or a path ending in it. The folder
+   must already be registered and have its 800 px previews; the source files
+   aren't read, so they don't need to be on this machine.
+ * Runs whether or not `vlm_review` is True. Needs `ollama_url` and `vlm_model`.
+ * Exits non-zero if Ollama isn't usable or the dashboard rejects results.
+ * Logs to `logs/{project_alias}_vlm_{timestamp}.log`.
 
 ## Regenerating previews for one folder
 

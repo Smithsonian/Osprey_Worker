@@ -57,18 +57,15 @@ def _parse_args():
 _args = _parse_args()
 settings = _load_settings(_args.settings)
 
-_required = {
-    "project_alias": getattr(settings, "project_alias", ""),
-    "api_url": getattr(settings, "api_url", ""),
-    "api_key": getattr(settings, "api_key", ""),
-    "jpg_previews": getattr(settings, "jpg_previews", ""),
-    "ollama_url": getattr(settings, "ollama_url", ""),
-    "vlm_model": getattr(settings, "vlm_model", ""),
-}
-for _name, _value in _required.items():
-    if not _value:
-        print(f"Fatal: settings.{_name} is not configured", file=sys.stderr)
-        sys.exit(1)
+from worker.settings_check import check_settings
+
+# Validate settings at startup: required ones must be present and valid,
+#  optional ones must be valid when present
+check_settings(
+    settings,
+    required=("project_alias", "api_url", "api_key", "jpg_previews"),
+    require_vlm=True,
+)
 
 # Import helper functions (after settings is in sys.modules)
 from worker.utils import compress_log

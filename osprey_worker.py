@@ -57,18 +57,21 @@ _args = _parse_args()
 settings = _load_settings(_args.settings)
 worker_set = _args.worker_set
 
-# Validate critical settings at startup
-_required = {
-    "project_alias": settings.project_alias,
-    "api_url": settings.api_url,
-    "api_key": settings.api_key,
-    "project_datastorage": settings.project_datastorage,
-    "jpg_previews": settings.jpg_previews,
-}
-for _name, _value in _required.items():
-    if not _value:
-        print(f"Fatal: settings.{_name} is not configured", file=sys.stderr)
-        sys.exit(1)
+from worker.settings_check import check_settings
+
+# Validate settings at startup: required ones must be present and valid,
+#  optional ones must be valid when present
+check_settings(
+    settings,
+    required=(
+        "project_alias", "project_datastorage", "md5_required", "md5_file",
+        "tmp_folder", "main_files", "raw_files", "data_files", "api_url",
+        "api_key", "num_workers", "sequence_split", "sequence", "jhove",
+        "exiftool", "identify_path", "jpg_previews", "jpg_previews_free",
+        "previews_local", "uuid_ids",
+    ),
+    require_vlm=getattr(settings, "vlm_review", False) is True,
+)
 
 # Import helper functions (after settings is in sys.modules)
 from worker.utils import check_requirements, compress_log, check_disk_space

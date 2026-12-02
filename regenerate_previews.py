@@ -61,18 +61,17 @@ def _parse_args():
 _args = _parse_args()
 settings = _load_settings(_args.settings)
 
-# Validate critical settings at startup
-_required = {
-    "project_alias": settings.project_alias,
-    "api_url": settings.api_url,
-    "api_key": settings.api_key,
-    "project_datastorage": settings.project_datastorage,
-    "jpg_previews": settings.jpg_previews,
-}
-for _name, _value in _required.items():
-    if not _value:
-        print(f"Fatal: settings.{_name} is not configured", file=sys.stderr)
-        sys.exit(1)
+from worker.settings_check import check_settings
+
+# Validate settings at startup: required ones must be present and valid,
+#  optional ones must be valid when present
+check_settings(
+    settings,
+    required=(
+        "project_alias", "api_url", "api_key", "project_datastorage",
+        "jpg_previews", "jpg_previews_free", "main_files",
+    ),
+)
 
 # Import helper functions (after settings is in sys.modules)
 from worker.utils import compress_log, check_disk_space
